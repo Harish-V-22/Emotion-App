@@ -1,0 +1,66 @@
+version: "3.9"
+services:
+  backend:
+    build: ./backend
+    container_name: mh-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./backend:/app
+    command: bash -lc "flask db upgrade || true && gunicorn -w 2 -b 0.0.0.0:8000 wsgi:app"
+
+  celery-worker:
+    build: ./backend
+    container_name: mh-celery-worker
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - redis
+      - backend
+    volumes:
+      - ./backend:/app
+    command: celery -A celery_worker.celery_app worker --loglevel=info
+
+  redis:
+    image: redis:7-alpine
+    container_name: mh-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: mh-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mental_health
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  frontend:
+    build: ./frontend
+    container_name: mh-frontend
+    restart: unless-stopped
+    env_file:
+      - ./frontend/.env
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/usr/src/app
+    command: npm run dev -- --host
+
+volumes:
+  pgdata:
